@@ -183,7 +183,7 @@ class UpdateJob : JobService() {
 
         /** Chvíli počká, ať se ještě stihnou srovnat lístky a jde se hned vrátit. */
         fun soon(context: Context) {
-            scheduler(context).schedule(job(context, SOON).setMinimumLatency(60_000).setOverrideDeadline(10 * 60_000).build())
+            scheduler(context).schedule(job(context, SOON).setMinimumLatency(60_000).build())
         }
     }
 }

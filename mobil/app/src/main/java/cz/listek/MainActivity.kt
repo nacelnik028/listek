@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private var seen: String? = null
     private var dirty = false
     private var wantsKeyboard = false
+    private var resumed = false
     private var trashed: String? = null
     private val autosave = Runnable { save() }
     private val hideNotice = Runnable { notice.visibility = View.GONE }
@@ -120,6 +121,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         page.motion.on = ValueAnimator.areAnimatorsEnabled()
         refresh()
         app.syncing.start()
@@ -128,6 +130,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        resumed = false
         save()
         app.syncing.stop()
         super.onPause()
@@ -432,7 +435,7 @@ class MainActivity : Activity() {
     /** Když to Android bez potvrzení nedovolí, řekne si o něj aplikace po otevření. */
     private fun showUpdate() {
         if (path.last() == Screen.COMPUTER) showComputer()
-        if (app.updating.byHand && hasWindowFocus()) say("Je nová verze Lístku.", noticeInstall)
+        if (app.updating.byHand && resumed) say("Je nová verze Lístku.", noticeInstall)
     }
 
     private fun showComputer() {
