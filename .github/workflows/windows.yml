@@ -5,7 +5,7 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths-ignore: ["mobil/**", "pismo/**", "**.md"]
+    paths-ignore: ["mobil/**", "pismo/**", "**.md", ".github/workflows/android.yml"]
   pull_request:
   workflow_dispatch:
 

@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Číslo dává jen GitHub. Místní sestavení ho nemá a samo se neaktualizuje.
+val number = providers.environmentVariable("LISTEK_CISLO").orNull?.toInt()
+
 android {
     namespace = "cz.listek"
     compileSdk = 36
@@ -13,22 +16,29 @@ android {
         applicationId = "cz.listek"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = number ?: 1
+        versionName = "1.0.${number ?: 1}"
     }
 
-    // Podpis je z klíče tohohle počítače, aplikace nejde přes žádný obchod.
+    // Podpis je z klíče tohohle počítače, aplikace nejde přes žádný obchod. Vydání na GitHubu
+    // podepisuje stejným klíčem až android.yml.
     // Novější verze jde nainstalovat přes starší, jen když je podepsaná stejně.
     buildTypes {
         release {
+            buildConfigField("boolean", "Z_GITHUBU", "${number != null}")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName("debug")
         }
         debug {
+            buildConfigField("boolean", "Z_GITHUBU", "false")
             applicationIdSuffix = ".zkouska"
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

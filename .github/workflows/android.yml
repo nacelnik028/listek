@@ -1,0 +1,102 @@
+name: Android
+
+# Po každé změně v mobil/ otestuje, sestaví a podepíše aplikaci a vymění ji ve vydání „mobil“.
+# Mobily si ji odtud samy stáhnou (mobil/app/src/main/java/cz/listek/Updating.kt).
+on:
+  push:
+    branches: [main]
+    paths: ["mobil/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["mobil/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+
+jobs:
+  testy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Testy
+        working-directory: mobil
+        run: ./gradlew testDebugUnitTest --console=plain
+
+  sestaveni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      # Verze je pořadí běhu plus jedna, jedničku má aplikace nainstalovaná ručně z počítače.
+      # Kdyby se tenhle soubor přejmenoval, začne se počítat znovu a mobily by se neaktualizovaly.
+      - name: Sestavení
+        working-directory: mobil
+        run: |
+          export LISTEK_CISLO=$((GITHUB_RUN_NUMBER + 1))
+          ./gradlew assembleRelease --console=plain
+          mv app/build/outputs/apk/release/app-release.apk "listek-1.0.$LISTEK_CISLO.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nepodepsane
+          path: mobil/listek-*.apk
+          if-no-files-found: error
+
+  vydani:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [testy, sestaveni]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nepodepsane
+      # Android novou verzi přes starou nainstaluje, jen když je podepsaná stejným klíčem.
+      - name: Podpis
+        env:
+          KLIC: ${{ secrets.LISTEK_KLIC }}
+          OTISK: c4edac399e9b8f86ada17b5f530f171de4243da4cbbb86d802e0d8144b0feb4f
+        run: |
+          apk=$(ls listek-*.apk)
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          trap 'rm -f klic' EXIT
+          (umask 077; base64 -d <<< "$KLIC" > klic)
+          "$signer" sign --ks klic --ks-pass pass:android --ks-key-alias androiddebugkey "$apk"
+          "$signer" verify --print-certs "$apk" | tee podpis.txt
+          grep -q "$OTISK" podpis.txt
+      - name: Vydání
+        run: |
+          apk=$(ls listek-*.apk)
+          code=${apk#listek-1.0.}
+          code=${code%.apk}
+          jq -nc --argjson code "$code" --arg sha256 "$(sha256sum "$apk" | cut -d' ' -f1)" '{$code, $sha256}' > mobil.json
+          cat mobil.json
+          # „Latest“ musí zůstat vydání pro Windows, počítač hledá nové verze podle něj.
+          gh release view mobil > /dev/null 2>&1 ||
+            gh release create mobil --latest=false --target "$GITHUB_SHA" --title "Lístek pro Android" \
+              --notes "Nejnovější aplikace pro Android. Nainstalovaná se pak aktualizuje sama."
+          # Nejdřív aplikace, až potom zpráva o ní, a nakonec úklid starých.
+          gh release upload mobil "$apk" --clobber
+          gh release upload mobil mobil.json --clobber
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/mobil" -f sha="$GITHUB_SHA" -F force=true --silent
+          gh release view mobil --json assets --jq '.assets[].name' | grep '\.apk$' | grep -vxF "$apk" |
+            xargs -r -I{} gh release delete-asset mobil {} --yes

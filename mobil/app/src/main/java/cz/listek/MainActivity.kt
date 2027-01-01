@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private lateinit var notice: LinearLayout
     private lateinit var noticeText: TextView
     private lateinit var noticeUndo: View
+    private lateinit var noticeInstall: View
     private lateinit var screens: Map<Screen, View>
     private val rows = Rows()
 
@@ -83,6 +84,8 @@ class MainActivity : Activity() {
         setContentView(build())
         app.onNotes = ::refresh
         app.syncing.onState = ::showState
+        app.updating.onChange = ::showUpdate
+        app.updating.onProblem = { say(it) }
         if (Build.VERSION.SDK_INT >= 33) Back33.install(this)
         if (saved == null) {
             arrive(intent)
@@ -120,6 +123,8 @@ class MainActivity : Activity() {
         page.motion.on = ValueAnimator.areAnimatorsEnabled()
         refresh()
         app.syncing.start()
+        app.updating.look()
+        showUpdate()
     }
 
     override fun onPause() {
@@ -129,13 +134,20 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) leave()
+        if (!isChangingConfigurations) {
+            leave()
+            app.updating.left()
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
         if (app.onNotes == ::refresh) app.onNotes = null
         if (app.syncing.onState == ::showState) app.syncing.onState = null
+        if (app.updating.onChange == ::showUpdate) {
+            app.updating.onChange = null
+            app.updating.onProblem = null
+        }
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -217,7 +229,7 @@ class MainActivity : Activity() {
         notes.delete(what)
         app.syncing.nudge()
         trashed = what
-        say("Smazáno.", undo = true)
+        say("Smazáno.", noticeUndo)
     }
 
     private fun bringBack() {
@@ -363,9 +375,9 @@ class MainActivity : Activity() {
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(window.decorView.windowToken, 0)
     }
 
-    private fun say(text: String, undo: Boolean = false) {
+    private fun say(text: String, with: View? = null) {
         noticeText.text = text
-        noticeUndo.visibility = if (undo) View.VISIBLE else View.GONE
+        for (button in listOf(noticeUndo, noticeInstall)) button.visibility = if (button == with) View.VISIBLE else View.GONE
         notice.visibility = View.VISIBLE
         slide(notice, 0.6f)
         main.removeCallbacks(hideNotice)
@@ -417,6 +429,12 @@ class MainActivity : Activity() {
         if (path.last() == Screen.COMPUTER) showComputer()
     }
 
+    /** Když to Android bez potvrzení nedovolí, řekne si o něj aplikace po otevření. */
+    private fun showUpdate() {
+        if (path.last() == Screen.COMPUTER) showComputer()
+        if (app.updating.byHand && hasWindowFocus()) say("Je nová verze Lístku.", noticeInstall)
+    }
+
     private fun showComputer() {
         computer.removeAllViews()
         val syncing = app.syncing
@@ -443,7 +461,6 @@ class MainActivity : Activity() {
                 write("V počítači otevři v Lístku Nastavení a klepni na Připojit mobil. Ukáže se kód.")
                 write("Lístky putují jen po domácí Wi-Fi, nikam na internet. Psát se dá kdykoli, srovnají se, až budete oba doma.")
                 button("Namířit na kód", scan)
-                return
             }
             Syncing.State.TOGETHER -> write("Spojeno: $name. Změny se srovnávají samy.")
             Syncing.State.LOOKING -> write("Hledám $name v domácí síti…")
@@ -452,8 +469,12 @@ class MainActivity : Activity() {
             Syncing.State.STRANGER -> write("Počítač má nový kód. Namiř na něj znovu, lístky v mobilu zůstanou.")
         }
         if (last != null && syncing.state != Syncing.State.TOGETHER) write(last)
-        button("Namířit na nový kód", scan)
-        button("Odpojit od počítače") { syncing.unpair() }
+        if (syncing.state != Syncing.State.ALONE) {
+            button("Namířit na nový kód", scan)
+            button("Odpojit od počítače") { syncing.unpair() }
+        }
+        write(app.updating.about)
+        if (app.updating.byHand) button("Nainstalovat", app.updating::install)
     }
 
     // ------------------------------------------------------------ stavba
@@ -569,7 +590,9 @@ class MainActivity : Activity() {
         }
         noticeUndo = button("Vrátit", ::bringBack).apply { setTextColor(paper.palette.ink) }
         addView(noticeText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        noticeInstall = button("Nainstalovat") { app.updating.install() }.apply { setTextColor(paper.palette.ink) }
         addView(noticeUndo)
+        addView(noticeInstall)
     }
 
     /** List papíru pod vším ostatním. */

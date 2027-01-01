@@ -11,6 +11,8 @@ class App : Application() {
         private set
     lateinit var syncing: Syncing
         private set
+    lateinit var updating: Updating
+        private set
 
     /** Otevřená obrazovka chce vědět o změnách. Volá se v hlavním vlákně. */
     var onNotes: (() -> Unit)? = null
@@ -22,6 +24,7 @@ class App : Application() {
         super.onCreate()
         notes = Notes(File(filesDir, "listky"))
         syncing = Syncing(this, notes)
+        updating = Updating(this)
         notes.onChange = {
             main.post { onNotes?.invoke() }
             main.removeCallbacks(redrawWidgets)
