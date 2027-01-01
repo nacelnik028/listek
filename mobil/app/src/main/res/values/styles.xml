@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lístek</string>
+    <string name="scan_name">Spojit s počítačem</string>
+    <string name="widget_about">Nový lístek jedním klepnutím a pod ním ten poslední</string>
+    <color name="paper">#FAF9F3</color>
+    <color name="ink">#1F2C5C</color>
+    <color name="icon_back">#2E4280</color>
+    <bool name="day">true</bool>
+
+    <style name="Base" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Listek" parent="Base">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:fontFamily">@font/pismo</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/day</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27" xmlns:tools="http://schemas.android.com/tools">@bool/day</item>
+        <item name="android:splitMotionEvents">false</item>
+    </style>
+</resources>

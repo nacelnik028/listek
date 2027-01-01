@@ -1,0 +1,55 @@
+[package]
+name = "listek"
+version = "0.1.0"
+edition = "2024"
+description = "Lístek – rychlý zápisník pro Windows"
+publish = false
+
+[lib]
+name = "listek"
+path = "src/lib.rs"
+
+[[bin]]
+name = "listek"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dirs = "7"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow"] }
+global-hotkey = "0.11"
+qrcodegen = "1.8.0"
+raw-window-handle = "0.6"
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tray-icon = "0.29"
+unicode-normalization = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+ico = "0.5"
+winresource = "0.1"
+
+[dev-dependencies]
+egui_kittest = "0.38"
+egui-winit = { version = "0.38", default-features = false }
+png = "0.18"
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
