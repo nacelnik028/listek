@@ -83,3 +83,19 @@ fn copying_reaches_other_programs() {
     let mut clipboard = unsafe { Clipboard::new(None) };
     assert_ne!(clipboard.get().as_deref(), Some(""), "kopírování by zůstalo jen uvnitř Lístku");
 }
+
+#[test]
+fn updated_copy_can_take_the_place_of_the_old_one() {
+    let name = format!("listek-test-vymena-{}", std::process::id());
+    let old = platform::Instance::acquire(&name).expect("první kopie");
+    old.release();
+    assert!(platform::Instance::acquire(&name).is_some());
+}
+
+#[test]
+fn restart_after_an_update_is_hidden_and_keeps_the_arguments() {
+    let list = |list: &[&str]| parse(list.iter().map(|a| a.into())).unwrap();
+    for args in [list(&[]), list(&["--slozka", "D:\\moje lístky", "--adresa", "127.0.0.1"])] {
+        assert_eq!(parse(args.hidden_again()).unwrap(), Args { hidden: true, ..args });
+    }
+}

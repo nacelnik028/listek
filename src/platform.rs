@@ -4,7 +4,9 @@ use std::ffi::c_void;
 use std::io;
 use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, RECT, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, RECT, WAIT_OBJECT_0,
+};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_CAPTION_COLOR, DWMWA_CLOAK, DWMWA_TEXT_COLOR, DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute,
 };
@@ -126,7 +128,7 @@ pub fn error_box(text: &str) {
 
 /// Drží místo první spuštěné kopie. Další se jen ozvou a skončí.
 pub struct Instance {
-    _mutex: HANDLE,
+    mutex: HANDLE,
     event: HANDLE,
 }
 
@@ -142,8 +144,13 @@ impl Instance {
                 SetEvent(event);
                 return None;
             }
-            Some(Self { _mutex: mutex, event })
+            Some(Self { mutex, event })
         }
+    }
+
+    /// Uvolní místo pro kopii, kterou tahle před svým koncem spustí.
+    pub fn release(self) {
+        unsafe { CloseHandle(self.mutex) };
     }
 
     /// Zavolá `show` pokaždé, když uživatel spustí aplikaci znovu.

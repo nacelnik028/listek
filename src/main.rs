@@ -1,6 +1,9 @@
 #![windows_subsystem = "windows"]
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::process::Command;
+use std::rc::Rc;
 
 use listek::args::{self, Args};
 use listek::notebook::Notebook;
@@ -16,6 +19,8 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
+    // Aktualizace soubor za běhu přejmenuje, cesta se proto musí zjistit předem.
+    let exe = std::env::current_exe();
     let args = args::parse(std::env::args_os().skip(1))?;
     let (notes, settings_path) = folders(&args)?;
     let Some(instance) = Instance::acquire(&instance_name(&notes)) else {
@@ -29,12 +34,21 @@ fn run() -> Result<(), String> {
     if args.hidden {
         options.viewport = options.viewport.with_active(false);
     }
+    let restart = Rc::new(Cell::new(false));
+    let (again, asked, place) = (args.hidden_again(), restart.clone(), &instance);
     eframe::run_native(
         "Lístek",
         options,
-        Box::new(move |cc| Ok(Box::new(Shell::new(cc, notebook, args, settings_path, &instance)?))),
+        Box::new(move |cc| Ok(Box::new(Shell::new(cc, notebook, args, settings_path, place, asked)?))),
     )
-    .map_err(|e| format!("Okno nejde otevřít:\n{e}"))
+    .map_err(|e| format!("Okno nejde otevřít:\n{e}"))?;
+
+    if restart.get() {
+        instance.release();
+        exe.and_then(|exe| Command::new(exe).args(again).spawn())
+            .map_err(|e| format!("Nová verze se nespustila, zapni Lístek znovu:\n{e}"))?;
+    }
+    Ok(())
 }
 
 fn folders(args: &Args) -> Result<(PathBuf, PathBuf), String> {

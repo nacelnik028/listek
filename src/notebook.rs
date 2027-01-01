@@ -105,6 +105,8 @@ pub struct Notebook {
     /// Windows mají zapnuté animace.
     pub lively: bool,
     pub phone: Phone,
+    /// Řádek o verzi a aktualizacích do Nastavení.
+    pub version: String,
 
     store: Store,
     view: View,
@@ -156,6 +158,7 @@ impl Notebook {
             shortcut_error: None,
             lively: true,
             phone: Phone::default(),
+            version: String::new(),
             store,
             view: View::Page,
             time: 0.0,
@@ -1202,6 +1205,7 @@ impl Notebook {
                 ui.add_space(6.0);
                 let about = "Lístky jsou obyčejné soubory .txt. Smazané zůstávají ve složce Koš.";
                 ui.label(egui::RichText::new(about).color(p.pencil));
+                ui.label(egui::RichText::new(&self.version).color(p.pencil));
                 ui.horizontal(|ui| {
                     ui.add_space(-PAD.x);
                     if pen_button(ui, "Otevřít složku s lístky", false).clicked() {

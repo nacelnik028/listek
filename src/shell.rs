@@ -1,7 +1,9 @@
 //! Okno, ikona u hodin a globální zkratka kolem `Notebook`.
 
+use std::cell::Cell;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -16,6 +18,7 @@ use crate::link::{self, Identity, Link};
 use crate::notebook::{Command, Notebook, Phone};
 use crate::paper::Palette;
 use crate::platform::{self, Instance, RUN_KEY, Window};
+use crate::update::{self, Updater, Version};
 use crate::{icon, shortcut};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,6 +30,8 @@ enum Request {
     Settings,
     /// Mobil se připojil nebo něco změnil.
     Phone,
+    /// Je co říct o aktualizaci.
+    Update,
     Quit,
 }
 
@@ -59,6 +64,9 @@ pub struct Shell {
     phone_path: PathBuf,
     identity: Option<Identity>,
     link: Option<Link>,
+    updater: Option<Updater>,
+    /// Po skončení se má spustit nová verze.
+    restart: Rc<Cell<bool>>,
     hotkeys: Option<GlobalHotKeyManager>,
     registered: Option<HotKey>,
     _tray: Option<TrayIcon>,
@@ -93,6 +101,7 @@ impl Shell {
         args: Args,
         settings_path: PathBuf,
         instance: &Instance,
+        restart: Rc<Cell<bool>>,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let RawWindowHandle::Win32(handle) = cc.window_handle()?.as_raw() else {
             return Err("Lístek běží jen ve Windows.".into());
@@ -114,6 +123,8 @@ impl Shell {
             notebook,
             identity: Identity::load(&phone_path),
             link: None,
+            updater: None,
+            restart,
             phone_path,
             send,
             settings_path,
@@ -133,7 +144,30 @@ impl Shell {
         shell.register_hotkey();
         shell.set_level(&cc.egui_ctx);
         shell.start_link(&cc.egui_ctx);
+        shell.start_updates(&cc.egui_ctx);
         Ok(shell)
+    }
+
+    fn start_updates(&mut self, ctx: &egui::Context) {
+        if let (Some(version), Ok(exe)) = (Version::built(), std::env::current_exe()) {
+            let (send, ctx) = (self.send.clone(), ctx.clone());
+            self.updater = Some(Updater::start(exe, version, move || {
+                let _ = send.send(Request::Update);
+                ctx.request_repaint();
+            }));
+        }
+        self.update_event(ctx);
+    }
+
+    /// Novou verzi zapne, jen když je okno schované a nikomu tím nezmizí pod rukama.
+    fn update_event(&mut self, ctx: &egui::Context) {
+        let last = self.updater.as_ref().map_or(Ok(None), Updater::last);
+        self.notebook.version = update::about(Version::built(), &last);
+        if matches!(last, Ok(Some(_))) && !self.is_shown() && !self.showing && self.notebook.leave() {
+            self.restart.set(true);
+            self.quitting = true;
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
     }
 
     fn register_hotkey(&mut self) {
@@ -255,6 +289,7 @@ impl Shell {
             Request::Hotkey | Request::NewPage => self.notebook.new_page(),
             Request::ShowLast => self.notebook.wake(),
             Request::Phone => return self.phone_event(),
+            Request::Update => return self.update_event(ctx),
             Request::List => self.notebook.show_list(),
             Request::Settings => self.notebook.show_settings(),
             Request::Quit => {

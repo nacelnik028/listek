@@ -4,6 +4,7 @@ mod icon;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/icon.rs");
+    println!("cargo:rerun-if-env-changed=LISTEK_VERZE");
 
     let mut dir = ico::IconDir::new(ico::ResourceType::Icon);
     for size in [16, 20, 24, 32, 48, 64, 128, 256] {
@@ -18,5 +19,9 @@ fn main() {
     res.set("ProductName", "Lístek");
     res.set("FileDescription", "Lístek");
     res.set_language(0x0405);
+    if let Ok(version) = std::env::var("LISTEK_VERZE") {
+        res.set("FileVersion", &version);
+        res.set("ProductVersion", &version);
+    }
     res.compile().unwrap();
 }

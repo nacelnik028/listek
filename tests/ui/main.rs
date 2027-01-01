@@ -418,6 +418,14 @@ fn settings_toggle_autostart_and_on_top() {
 }
 
 #[test]
+fn settings_show_the_version() {
+    let mut a = App::new(&[]);
+    a.h.state_mut().version = "Verze 0.1.7, aktualizuje se sama.".into();
+    a.click("Nastavení");
+    a.h.get_by_label("Verze 0.1.7, aktualizuje se sama.");
+}
+
+#[test]
 fn keyboard_reaches_both_ends_of_the_text() {
     let mut a = App::new(&["první řádek\ndruhý"]);
     a.press(Modifiers::ALT, Key::ArrowLeft);

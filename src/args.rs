@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 
-#[derive(Debug, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Args {
     /// Po spuštění jen čekat v liště, používá se při startu Windows.
     pub hidden: bool,
@@ -34,6 +34,20 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
         }
     }
     Ok(out)
+}
+
+impl Args {
+    /// S čím se spustit znovu, aby si uživatel ničeho nevšiml.
+    pub fn hidden_again(&self) -> Vec<OsString> {
+        let mut out = vec!["--skryte".into()];
+        if let Some(folder) = &self.folder {
+            out.extend(["--slozka".into(), folder.into()]);
+        }
+        if let Some(address) = self.address {
+            out.extend(["--adresa".into(), address.to_string().into()]);
+        }
+        out
+    }
 }
 
 /// Příkaz, kterým aplikaci spustí Windows po přihlášení.

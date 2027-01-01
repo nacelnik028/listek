@@ -1,0 +1,82 @@
+name: Windows
+
+# Po každé změně na main otestuje a sestaví listek.exe a vydá ho. Spuštěné Lístky si ho
+# odtud samy stáhnou (src/update.rs).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["mobil/**", "pismo/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+
+jobs:
+  testy:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - name: Testy
+        run: cargo test --locked
+
+  sestaveni:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # Bez toho by na počítači musel být nainstalovaný Visual C++ Redistributable.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+
+      # Poslední číslo je pořadí běhu. Kdyby se tenhle soubor přejmenoval, začne se počítat
+      # znovu od jedné a je potřeba zvednout verzi v Cargo.toml.
+      - name: Číslo verze
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+)\.').Matches[0].Groups[1].Value
+          "LISTEK_VERZE=$version.$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_ENV
+
+      - name: Sestavení
+        run: cargo build --release --locked --bin listek
+
+      - name: Otisk
+        run: |
+          $sha256 = (Get-FileHash target/release/listek.exe -Algorithm SHA256).Hash
+          @{ version = $env:LISTEK_VERZE; sha256 = $sha256 } | ConvertTo-Json -Compress | Set-Content target/release/verze.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: listek
+          path: |
+            target/release/listek.exe
+            target/release/verze.json
+          if-no-files-found: error
+
+  vydani:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [testy, sestaveni]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: listek
+      - name: Vydání
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version verze.json)
+          gh release create "v$version" listek.exe verze.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Lístek $version" --generate-notes --latest

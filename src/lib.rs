@@ -14,4 +14,5 @@ pub mod shortcut;
 pub mod store;
 pub mod sync;
 pub mod text;
+pub mod update;
 pub mod widgets;

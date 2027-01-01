@@ -9,5 +9,6 @@ mod settings;
 mod shortcut;
 mod store;
 mod text;
+mod update;
 mod sync;
 mod system;
